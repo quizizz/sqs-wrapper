@@ -1,15 +1,17 @@
 {
   "name": "@quizizz/sqs",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "A simple wrapper for aws sqs",
-  "main": "lib/index.js",
+  "main": "index.js",
   "scripts": {
+    "build": "tsc",
     "compile-ts": "tsc",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "tsc && node --test test/unit/*.test.js",
+    "test:e2e": "tsc && node --test test/e2e/*.e2e.js"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/akshendra/sqs-wrapper.git"
+    "url": "git+https://github.com/quizizz/sqs-wrapper.git"
   },
   "keywords": [
     "sqs",
@@ -20,25 +22,25 @@
   "author": "Akshendra Pratap Singh",
   "license": "ISC",
   "bugs": {
-    "url": "https://github.com/akshendra/sqs-wrapper/issues"
+    "url": "https://github.com/quizizz/sqs-wrapper/issues"
   },
-  "homepage": "https://github.com/akshendra/sqs-wrapper#readme",
+  "homepage": "https://github.com/quizizz/sqs-wrapper#readme",
   "devDependencies": {
-    "@types/node": "^16.18.126",
-    "@types/uuid": "^9.0.2",
-    "@typescript-eslint/eslint-plugin": "^4.29.3",
-    "@typescript-eslint/parser": "^4.29.3",
-    "eslint": "^7.28.0",
-    "eslint-import-resolver-alias": "^1.1.2",
-    "eslint-import-resolver-typescript": "^2.4.0",
-    "eslint-plugin-es5": "^1.5.0",
-    "eslint-plugin-import": "^2.23.4",
-    "typescript": "^5.0.0"
+    "@types/node": "^24.0.0",
+    "aws-sdk-client-mock": "^4.1.0",
+    "typescript": "^5.9.0"
   },
   "dependencies": {
-    "@aws-sdk/client-sqs": "^3.600.0",
-    "safely-parse-json": "0.1.0",
-    "sqs-consumer": "^10.3.0",
-    "uuid": "^9.0.0"
+    "@aws-sdk/client-sqs": "^3.1148.0",
+    "@smithy/node-http-handler": "^4.4.0",
+    "sqs-consumer": "^15.0.5"
+  },
+  "types": "lib/index.d.ts",
+  "files": [
+    "index.js",
+    "lib"
+  ],
+  "engines": {
+    "node": ">=22"
   }
 }
