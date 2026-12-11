@@ -31,7 +31,7 @@
     "typescript": "^5.9.0"
   },
   "dependencies": {
-    "@aws-sdk/client-sqs": "^3.1189.0",
+    "@aws-sdk/client-sqs": "^3.1148.0",
     "@smithy/node-http-handler": "^4.4.0",
     "sqs-consumer": "^15.0.5"
   },
