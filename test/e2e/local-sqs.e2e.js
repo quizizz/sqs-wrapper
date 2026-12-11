@@ -97,6 +97,18 @@ describe('local SQS end to end', { skip: !endpoint && 'SQS_E2E_ENDPOINT not set'
     assert.ok(errors.some((e) => /first try fails/.test(e.err.message)));
   });
 
+  it('createQueue on an existing queue with other attributes uses it as is', async () => {
+    const q = `attrs-${run}`;
+    await sqs.createQueue(q, { VisibilityTimeout: 2 });
+    const before = errors.length;
+    await sqs.createQueue(q, { VisibilityTimeout: 7 });
+    assert.equal(errors.length, before);
+    await sqs.publish(q, { ok: 1 }, {}, false);
+    const [msg] = await sqs.fetchMessages(q, 1);
+    assert.deepEqual(msg.data.content, { ok: 1 });
+    await msg.ack();
+  });
+
   it('FIFO publish and fetchMessages/ack', async () => {
     const q = `fifo-${run}.fifo`;
     await sqs.createQueue(q, { FifoQueue: 'true', ContentBasedDeduplication: 'false' });

@@ -251,6 +251,30 @@ export default class SQS {
       const message = `Created queue ${name} => ${queueUrl}`;
       this.log(message, { name, queueUrl });
     } catch (err) {
+      // The queue exists with other attributes. 0.x skipped CreateQueue for
+      // queues it had listed, so this was never an error: use the existing
+      // queue as it is.
+      if (
+        err &&
+        (err.name === "QueueNameExists" || err.name === "QueueAlreadyExists")
+      ) {
+        try {
+          const existing = await this.client.send(
+            new GetQueueUrlCommand({ QueueName: name })
+          );
+          if (existing.QueueUrl) {
+            this.queues[name] = existing.QueueUrl;
+          }
+          this.log(
+            `Queue ${name} exists with other attributes, using it as is => ${existing.QueueUrl}`,
+            { name, queueUrl: existing.QueueUrl, options }
+          );
+          return;
+        } catch (lookupErr) {
+          this.error(lookupErr, { name, options });
+          throw lookupErr;
+        }
+      }
       this.error(err, { name, options });
       throw err;
     }

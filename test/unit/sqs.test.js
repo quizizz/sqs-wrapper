@@ -151,6 +151,31 @@ describe('createQueue', () => {
   });
 });
 
+describe('createQueue on an existing queue with other attributes', () => {
+  it('uses the existing queue (GetQueueUrl) instead of failing', async () => {
+    sqsMock.on(CreateQueueCommand).rejects(Object.assign(new Error('exists'), { name: 'QueueNameExists' }));
+    sqsMock.on(GetQueueUrlCommand).resolves({ QueueUrl: DEV_URL('q') });
+    sqsMock.on(SendMessageCommand).resolves({});
+    const { sqs, events } = setup();
+    await sqs.init();
+    await sqs.createQueue('q', { VisibilityTimeout: 10800 });
+    assert.equal(events.error.length, 0);
+    assert.match(events.log.at(-1).message, /exists with other attributes/);
+    assert.equal(sqs.getQueueUrl('q'), DEV_URL('q'));
+    await sqs.publish('q', {});
+    assert.equal(sqsMock.commandCalls(GetQueueUrlCommand).length, 1);
+  });
+
+  it('rethrows when the lookup fails too', async () => {
+    sqsMock.on(CreateQueueCommand).rejects(Object.assign(new Error('exists'), { name: 'QueueNameExists' }));
+    sqsMock.on(GetQueueUrlCommand).rejects(new Error('denied'));
+    const { sqs, events } = setup();
+    await sqs.init();
+    await assert.rejects(sqs.createQueue('q', { VisibilityTimeout: 1 }), /denied/);
+    assert.equal(events.error.length, 1);
+  });
+});
+
 describe('queue URL resolution', () => {
   it('asks AWS once (GetQueueUrl) when no accountId was configured', async () => {
     sqsMock.on(GetQueueUrlCommand).resolves({ QueueUrl: DEV_URL('q') });
