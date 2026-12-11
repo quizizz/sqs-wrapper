@@ -160,19 +160,30 @@ describe('createQueue on an existing queue with other attributes', () => {
     await sqs.init();
     await sqs.createQueue('q', { VisibilityTimeout: 10800 });
     assert.equal(events.error.length, 0);
-    assert.match(events.log.at(-1).message, /exists with other attributes/);
+    assert.match(events.log.at(-1).message, /exists, using it as is \(CreateQueue: QueueNameExists\)/);
     assert.equal(sqs.getQueueUrl('q'), DEV_URL('q'));
     await sqs.publish('q', {});
     assert.equal(sqsMock.commandCalls(GetQueueUrlCommand).length, 1);
   });
 
-  it('rethrows when the lookup fails too', async () => {
-    sqsMock.on(CreateQueueCommand).rejects(Object.assign(new Error('exists'), { name: 'QueueNameExists' }));
-    sqsMock.on(GetQueueUrlCommand).rejects(new Error('denied'));
+  it('uses an existing FIFO queue created without FifoQueue (InvalidParameterValue)', async () => {
+    sqsMock.on(CreateQueueCommand).rejects(Object.assign(new Error('Can only include alphanumeric characters'), { name: 'InvalidParameterValue' }));
+    sqsMock.on(GetQueueUrlCommand).resolves({ QueueUrl: DEV_URL('lt.fifo') });
     const { sqs, events } = setup();
     await sqs.init();
-    await assert.rejects(sqs.createQueue('q', { VisibilityTimeout: 1 }), /denied/);
+    await sqs.createQueue('lt.fifo');
+    assert.equal(events.error.length, 0);
+    assert.equal(sqs.getQueueUrl('lt.fifo'), DEV_URL('lt.fifo'));
+  });
+
+  it('rethrows the CreateQueue error when the queue does not exist either', async () => {
+    sqsMock.on(CreateQueueCommand).rejects(Object.assign(new Error('bad name'), { name: 'InvalidParameterValue' }));
+    sqsMock.on(GetQueueUrlCommand).rejects(Object.assign(new Error('no such queue'), { name: 'QueueDoesNotExist' }));
+    const { sqs, events } = setup();
+    await sqs.init();
+    await assert.rejects(sqs.createQueue('new.fifo'), /bad name/);
     assert.equal(events.error.length, 1);
+    assert.equal(events.error[0].err.message, 'bad name');
   });
 });
 

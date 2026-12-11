@@ -109,6 +109,24 @@ describe('local SQS end to end', { skip: !endpoint && 'SQS_E2E_ENDPOINT not set'
     await msg.ack();
   });
 
+  it('createQueue without FifoQueue on an existing FIFO queue uses it', async () => {
+    const q = `existing-${run}.fifo`;
+    await sqs.createQueue(q, { FifoQueue: 'true' });
+    const before = errors.length;
+    const other = new SQS('sqs2', emitter, {
+      endpoint,
+      region: 'us-east-1',
+      credentials: { accessKeyId: 'x', secretAccessKey: 'x' },
+    });
+    await other.init();
+    await other.createQueue(q);
+    assert.equal(errors.length, before);
+    await other.publishFifo(q, { n: 1 }, {}, { name: 'g', id: `x-${run}` }, false);
+    const [msg] = await other.fetchMessages(q, 1);
+    assert.deepEqual(msg.data.content, { n: 1 });
+    await msg.ack();
+  });
+
   it('FIFO publish and fetchMessages/ack', async () => {
     const q = `fifo-${run}.fifo`;
     await sqs.createQueue(q, { FifoQueue: 'true', ContentBasedDeduplication: 'false' });

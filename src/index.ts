@@ -251,29 +251,27 @@ export default class SQS {
       const message = `Created queue ${name} => ${queueUrl}`;
       this.log(message, { name, queueUrl });
     } catch (err) {
-      // The queue exists with other attributes. 0.x skipped CreateQueue for
-      // queues it had listed, so this was never an error: use the existing
-      // queue as it is.
-      if (
-        err &&
-        (err.name === "QueueNameExists" || err.name === "QueueAlreadyExists")
-      ) {
-        try {
-          const existing = await this.client.send(
-            new GetQueueUrlCommand({ QueueName: name })
-          );
-          if (existing.QueueUrl) {
-            this.queues[name] = existing.QueueUrl;
-          }
-          this.log(
-            `Queue ${name} exists with other attributes, using it as is => ${existing.QueueUrl}`,
-            { name, queueUrl: existing.QueueUrl, options }
-          );
-          return;
-        } catch (lookupErr) {
-          this.error(lookupErr, { name, options });
-          throw lookupErr;
-        }
+      // CreateQueue can fail for a queue that already exists: other
+      // attributes (QueueNameExists), or a FIFO name without FifoQueue
+      // (InvalidParameterValue). 0.x never sent CreateQueue for a queue it had
+      // listed, so for those callers this was never an error: if the queue
+      // exists, use it as it is; otherwise report the CreateQueue error.
+      let existingUrl: string | undefined;
+      try {
+        const existing = await this.client.send(
+          new GetQueueUrlCommand({ QueueName: name })
+        );
+        existingUrl = existing.QueueUrl;
+      } catch (lookupErr) {
+        existingUrl = undefined;
+      }
+      if (existingUrl) {
+        this.queues[name] = existingUrl;
+        this.log(
+          `Queue ${name} exists, using it as is (CreateQueue: ${err && err.name}) => ${existingUrl}`,
+          { name, queueUrl: existingUrl, options, createError: err && err.message }
+        );
+        return;
       }
       this.error(err, { name, options });
       throw err;
