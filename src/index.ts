@@ -12,6 +12,8 @@ import {
   SendMessageRequest,
   SendMessageCommandOutput,
   SendMessageBatchRequest,
+  SendMessageBatchResultEntry,
+  BatchResultErrorEntry,
   Message,
 } from "@aws-sdk/client-sqs";
 import { NodeHttpHandler } from "@smithy/node-http-handler";
@@ -85,6 +87,12 @@ export type SubscribeCallback = (
 export type SubscribeOptions = Record<string, any> & {
   /** Messages fetched (and handled concurrently) per poll, 1-10. Default 10. */
   maxInProgress?: number;
+};
+
+/** SendMessageBatch output with Successful and Failed always arrays (as in aws-sdk v2). */
+export type PublishBatchOutput = SendMessageBatchCommandOutput & {
+  Successful: SendMessageBatchResultEntry[];
+  Failed: BatchResultErrorEntry[];
 };
 
 export type FetchedMessage = {
@@ -380,12 +388,12 @@ export default class SQS {
     meta: Record<string, any> = {},
     handle: boolean = true,
     options: Record<string, any> = {}
-  ): Promise<SendMessageBatchCommandOutput> {
+  ): Promise<PublishBatchOutput> {
     let DelaySeconds: number | undefined;
     if (typeof (options || {}).delay === "number") {
       DelaySeconds = options.delay;
     }
-    const res = await this.send(
+    const res = await this.send<PublishBatchOutput>(
       name,
       (QueueUrl) => {
         const params: SendMessageBatchRequest = {
@@ -400,9 +408,11 @@ export default class SQS {
       },
       { contentList, meta },
       handle,
-      { Successful: [], Failed: [] } as SendMessageBatchCommandOutput
+      { Successful: [], Failed: [] } as PublishBatchOutput
     );
-    if (res && res.Failed && res.Failed.length > 0) {
+    res.Successful = res.Successful || [];
+    res.Failed = res.Failed || [];
+    if (res.Failed.length > 0) {
       const err = new Error(
         `SendMessageBatch failed for ${res.Failed.length} of ${contentList.length} entries`
       );

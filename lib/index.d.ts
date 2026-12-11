@@ -1,4 +1,4 @@
-import { SQSClient, SendMessageBatchCommandOutput, SendMessageCommandOutput } from "@aws-sdk/client-sqs";
+import { SQSClient, SendMessageBatchCommandOutput, SendMessageCommandOutput, SendMessageBatchResultEntry, BatchResultErrorEntry } from "@aws-sdk/client-sqs";
 import { Consumer } from "sqs-consumer";
 import { EventEmitter } from "events";
 export type SQSConfig = Record<string, any> & {
@@ -21,6 +21,11 @@ export type SubscribeCallback = (message: SubscribeMessage, metadata: SubscribeM
 export type SubscribeOptions = Record<string, any> & {
     /** Messages fetched (and handled concurrently) per poll, 1-10. Default 10. */
     maxInProgress?: number;
+};
+/** SendMessageBatch output with Successful and Failed always arrays (as in aws-sdk v2). */
+export type PublishBatchOutput = SendMessageBatchCommandOutput & {
+    Successful: SendMessageBatchResultEntry[];
+    Failed: BatchResultErrorEntry[];
 };
 export type FetchedMessage = {
     data: any;
@@ -94,7 +99,7 @@ export default class SQS {
      * `{ content, meta }`. Entries SQS rejects are in the result's `Failed`
      * and are also emitted as an error.
      */
-    publishBatch(name: string, contentList: any[], meta?: Record<string, any>, handle?: boolean, options?: Record<string, any>): Promise<SendMessageBatchCommandOutput>;
+    publishBatch(name: string, contentList: any[], meta?: Record<string, any>, handle?: boolean, options?: Record<string, any>): Promise<PublishBatchOutput>;
     /**
      * Publish on a FIFO queue.
      * @param group  { name: MessageGroupId, id: MessageDeduplicationId }

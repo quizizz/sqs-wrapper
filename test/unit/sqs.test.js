@@ -531,3 +531,14 @@ describe('log / success / error', () => {
     assert.deepEqual(events.error[0], { service: 'sqs', data: { b: 2 }, err });
   });
 });
+
+describe('publishBatch result shape', () => {
+  it('always has Successful and Failed arrays', async () => {
+    sqsMock.on(SendMessageBatchCommand).resolves({ Successful: [{ Id: 'a' }] });
+    const { sqs } = setup({ accountId: '1' });
+    await sqs.init();
+    const res = await sqs.publishBatch('q', [{}]);
+    assert.deepEqual(res.Failed, []);
+    assert.equal(res.Successful.length, 1);
+  });
+});
