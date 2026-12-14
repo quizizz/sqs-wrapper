@@ -232,6 +232,61 @@ describe('queue URL resolution', () => {
     assert.equal(events.error[0].data.during, 'GetQueueUrl');
   });
 
+  it('does not retry a failed GetQueueUrl on every call, and emits once', async () => {
+    sqsMock.on(GetQueueUrlCommand).rejects(new Error('AccessDenied'));
+    sqsMock.on(SendMessageCommand).resolves({});
+    const { sqs, events } = setup();
+    await sqs.init();
+    await sqs.publish('q', {});
+    await sqs.publish('q', {});
+    await sqs.publish('q', {});
+    assert.equal(sqsMock.commandCalls(GetQueueUrlCommand).length, 1);
+    assert.equal(sqsMock.commandCalls(SendMessageCommand).length, 3);
+    assert.equal(events.error.length, 1);
+  });
+
+  it('retries a failed GetQueueUrl after a minute, logging instead of emitting', async () => {
+    sqsMock.on(GetQueueUrlCommand).rejects(new Error('AccessDenied'));
+    sqsMock.on(SendMessageCommand).resolves({});
+    const { sqs, events } = setup();
+    await sqs.init();
+    await sqs.publish('q', {});
+    sqs.lookupFailedAt.q -= 61_000;
+    await sqs.publish('q', {});
+    assert.equal(sqsMock.commandCalls(GetQueueUrlCommand).length, 2);
+    assert.equal(events.error.length, 1);
+    assert.ok(events.log.some((e) => /failed again/.test(e.message)));
+  });
+
+  it('uses the real URL once a retried GetQueueUrl succeeds', async () => {
+    sqsMock.on(GetQueueUrlCommand)
+      .rejectsOnce(new Error('Throttling'))
+      .resolves({ QueueUrl: DEV_URL('q') });
+    sqsMock.on(SendMessageCommand).resolves({});
+    const { sqs } = setup();
+    await sqs.init();
+    await sqs.publish('q', {});
+    sqs.lookupFailedAt.q -= 61_000;
+    await sqs.publish('q', {});
+    await sqs.publish('q', {});
+    const urls = sqsMock.commandCalls(SendMessageCommand).map((c) => c.args[0].input.QueueUrl);
+    assert.deepEqual(urls, [PROD_URL('q'), DEV_URL('q'), DEV_URL('q')]);
+    assert.equal(sqsMock.commandCalls(GetQueueUrlCommand).length, 2);
+  });
+
+  it('ignores a 0.3.x queue-name prefix passed to init', async () => {
+    const { sqs, events } = setup();
+    await sqs.init('myapp-');
+    assert.equal(sqs.getQueueUrl('x'), PROD_URL('x'));
+    assert.ok(events.log.some((e) => /not an AWS region/.test(e.message)));
+  });
+
+  it('still accepts a real region passed to init', async () => {
+    const { sqs } = setup();
+    await sqs.init('ap-south-1', '118504557815');
+    assert.equal(sqs.getQueueUrl('x'), DEV_URL('x'));
+  });
+
   it('getQueueUrl stays synchronous and returns a string', async () => {
     const { sqs } = setup();
     await sqs.init();

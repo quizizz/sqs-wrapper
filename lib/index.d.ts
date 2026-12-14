@@ -43,6 +43,7 @@ export default class SQS {
     private client;
     private queues;
     private accountIdGiven;
+    private lookupFailedAt;
     constructor(name: string, emitter: EventEmitter, config?: SQSConfig);
     log(message: string, data?: Record<string, any>): void;
     success(message: string, data?: Record<string, any>): void;

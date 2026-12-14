@@ -43,7 +43,9 @@ or `{ service, data, err }`.
     endpoint is set, the URL is built from region and account, with no AWS call;
   - otherwise the library asks AWS once (`GetQueueUrl`) so the URL is in the
     account of the credentials in use. If that fails, it falls back to the built
-    URL with the default account `399771530480`.
+    URL with the default account `399771530480`, emits one `error` for that
+    queue, and retries the lookup at most once a minute (later failures are
+    only logged).
   `getQueueUrl(name)` stays synchronous: it returns the known or built URL.
 - **Errors on publish.** With `handle = true` (default) an error is emitted and
   the promise resolves to `{}` (`{ Successful: [], Failed: [] }` for batches).
@@ -65,7 +67,7 @@ or `{ service, data, err }`.
 | From | What changes for the caller |
 | --- | --- |
 | 0.1.x, 0.2.x | Nothing in the API. `init()` no longer calls `ListQueues`; queues not created through the instance are looked up with `GetQueueUrl` (IAM needs `sqs:GetQueueUrl`, which `sqs:*` covers). `fetchMessages` now returns the whole message (it returned only the metadata before). `aws-sdk` v2 is no longer installed as a peer: a service that imports `aws-sdk` itself must list it in its own dependencies. |
-| 0.3.x | As above. `fetchMessages` items are flat objects (`{ data, id, handle, ..., ack, nack }`) instead of `[message, metadata]` pairs. `init(prefix)` is now `init(region, accountId)`. |
+| 0.3.x | As above. `fetchMessages` items are flat objects (`{ data, id, handle, ..., ack, nack }`) instead of `[message, metadata]` pairs. `init(prefix)` is now `init(region, accountId)`; an argument that is not an AWS region (such as an old prefix) is ignored and logged. |
 | 1.0.0, 1.0.0-aws-sdk-v3 | Nothing in the API. Without `accountId`, queue URLs now come from AWS instead of always pointing at account `399771530480`. |
 
 A service that imports `sqs-consumer` itself must list its own version: this

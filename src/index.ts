@@ -39,6 +39,10 @@ function safeJSON(text?: string): any {
 
 const DEFAULT_REGION = "us-east-1";
 const DEFAULT_ACCOUNT_ID = "399771530480";
+// e.g. us-east-1, ap-south-1, us-gov-west-1
+const REGION_PATTERN = /^[a-z]{2}(-[a-z]+)+-\d+$/;
+// How long a failed GetQueueUrl is not retried for that queue.
+const LOOKUP_RETRY_MS = 60_000;
 
 /**
  * Config keys that belong to this wrapper (or to aws-sdk v2) and are not
@@ -112,6 +116,7 @@ export default class SQS {
   private client: SQSClient;
   private queues: Record<string, string>;
   private accountIdGiven: boolean;
+  private lookupFailedAt: Record<string, number>;
 
   constructor(name: string, emitter: EventEmitter, config: SQSConfig = {}) {
     this.name = name;
@@ -126,6 +131,7 @@ export default class SQS {
     );
     this.client = null;
     this.queues = {};
+    this.lookupFailedAt = {};
   }
 
   log(message: string, data?: Record<string, any>) {
@@ -197,6 +203,13 @@ export default class SQS {
         process.env.AWS_ENDPOINT_URL;
       if (typeof accountId === "string" && accountId) {
         this.accountIdGiven = true;
+      }
+      if (typeof region === "string" && region && !REGION_PATTERN.test(region)) {
+        // 0.3.x took init(queueNamePrefix); never treat that as a region.
+        this.log(`Ignoring init argument "${region}": not an AWS region`, {
+          argument: region,
+        });
+        region = undefined;
       }
       this.config = {
         ...this.config,
@@ -307,16 +320,31 @@ export default class SQS {
     ) {
       return this.getQueueUrl(name);
     }
+    const failedAt = this.lookupFailedAt[name];
+    if (failedAt && Date.now() - failedAt < LOOKUP_RETRY_MS) {
+      return this.getQueueUrl(name);
+    }
     try {
       const response = await this.client.send(
         new GetQueueUrlCommand({ QueueName: name })
       );
       if (response.QueueUrl) {
         this.queues[name] = response.QueueUrl;
+        delete this.lookupFailedAt[name];
         return response.QueueUrl;
       }
     } catch (err) {
-      this.error(err, { queueName: name, during: "GetQueueUrl" });
+      // Emit once per queue; later failures (retried at most once a minute)
+      // are only logged, so a missing permission does not flood alerts.
+      if (failedAt) {
+        this.log(`GetQueueUrl for ${name} failed again, using the built URL`, {
+          queueName: name,
+          error: err && err.message,
+        });
+      } else {
+        this.error(err, { queueName: name, during: "GetQueueUrl" });
+      }
+      this.lookupFailedAt[name] = Date.now();
     }
     return this.getQueueUrl(name);
   }
