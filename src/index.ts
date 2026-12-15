@@ -93,7 +93,7 @@ export type SubscribeOptions = Record<string, any> & {
   maxInProgress?: number;
 };
 
-/** SendMessageBatch output with Successful and Failed always arrays (as in aws-sdk v2). */
+/** SendMessageBatch output with Successful and Failed always arrays (as in aws-sdk v2) on success. */
 export type PublishBatchOutput = SendMessageBatchCommandOutput & {
   Successful: SendMessageBatchResultEntry[];
   Failed: BatchResultErrorEntry[];
@@ -220,7 +220,9 @@ export default class SQS {
       this.client = new SQSClient(this.clientConfig());
       this.log(`Connected on SQS:${this.name}`, {
         region: this.config.region,
-        accountId: this.config.accountId,
+        // the default account is only a fallback for building URLs; don't log
+        // it as if it were the account in use
+        accountId: this.accountIdGiven ? this.config.accountId : undefined,
         endpoint: this.config.endpoint,
       });
       return this;
@@ -364,7 +366,7 @@ export default class SQS {
       if (handle === false) {
         throw err;
       }
-      // the error is handled (emitted); resolve with an empty response
+      // the error is handled (emitted); resolve with the fallback
       return fallback;
     }
   }
@@ -423,7 +425,8 @@ export default class SQS {
       },
       errorData,
       handle,
-      {} as SendMessageCommandOutput
+      // 0.x and 1.0.x resolved undefined when the error was handled
+      undefined as unknown as SendMessageCommandOutput
     );
   }
 
@@ -458,8 +461,12 @@ export default class SQS {
       },
       { contentList, meta },
       handle,
-      { Successful: [], Failed: [] } as PublishBatchOutput
+      // 0.x and 1.0.x resolved undefined when the error was handled
+      undefined as unknown as PublishBatchOutput
     );
+    if (!res) {
+      return res;
+    }
     res.Successful = res.Successful || [];
     res.Failed = res.Failed || [];
     if (res.Failed.length > 0) {
@@ -493,7 +500,8 @@ export default class SQS {
         }),
       { content, meta },
       handle,
-      {} as SendMessageCommandOutput
+      // 0.x and 1.0.x resolved undefined when the error was handled
+      undefined as unknown as SendMessageCommandOutput
     );
   }
 

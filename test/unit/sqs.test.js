@@ -89,7 +89,14 @@ describe('init', () => {
     assert.equal(await sqs.getClient().config.region(), 'ap-south-1');
     assert.equal(events.log.length, 1);
     assert.match(events.log[0].message, /Connected on SQS:sqs/);
+    assert.equal(events.log[0].data.accountId, undefined, 'default account is not logged as in use');
     assert.equal(sqsMock.calls().length, 0, 'init makes no AWS call');
+  });
+
+  it('logs the accountId when one is given', async () => {
+    const { sqs, events } = setup({ accountId: '118504557815' });
+    await sqs.init();
+    assert.equal(events.log[0].data.accountId, '118504557815');
   });
 
   it('defaults to us-east-1 and the prod account', async () => {
@@ -317,11 +324,11 @@ describe('publish', () => {
     assert.deepEqual(body(input), { content: { a: 1 }, meta: {} });
   });
 
-  it('handle=true: emits the error and resolves {}', async () => {
+  it('handle=true: emits the error and resolves undefined (as 0.x/1.0.x)', async () => {
     sqsMock.on(SendMessageCommand).rejects(new Error('boom'));
     const { sqs, events } = setup({ accountId: '1' });
     await sqs.init();
-    assert.deepEqual(await sqs.publish('q', { a: 1 }), {});
+    assert.equal(await sqs.publish('q', { a: 1 }), undefined);
     assert.equal(events.error.length, 1);
     assert.equal(events.error[0].data.queueName, 'q');
     assert.equal(events.error[0].err.message, 'boom');
@@ -376,11 +383,11 @@ describe('publishBatch', () => {
     assert.match(events.error[0].err.message, /failed for 1 of 1/);
   });
 
-  it('handle=true resolves { Successful: [], Failed: [] } on error; handle=false rejects', async () => {
+  it('handle=true resolves undefined on error (as 0.x/1.0.x); handle=false rejects', async () => {
     sqsMock.on(SendMessageBatchCommand).rejects(new Error('boom'));
     const { sqs } = setup({ accountId: '1' });
     await sqs.init();
-    assert.deepEqual(await sqs.publishBatch('q', [{}]), { Successful: [], Failed: [] });
+    assert.equal(await sqs.publishBatch('q', [{}]), undefined);
     await assert.rejects(sqs.publishBatch('q', [{}], {}, false), /boom/);
   });
 });
@@ -398,11 +405,11 @@ describe('publishFifo', () => {
     assert.deepEqual(body(input), { content: { a: 1 }, meta: { m: 1 } });
   });
 
-  it('handle=false rejects, handle=true resolves {}', async () => {
+  it('handle=false rejects, handle=true resolves undefined', async () => {
     sqsMock.on(SendMessageCommand).rejects(new Error('boom'));
     const { sqs, events } = setup({ accountId: '1' });
     await sqs.init();
-    assert.deepEqual(await sqs.publishFifo('q.fifo', {}, {}, { name: 'g', id: 'd' }), {});
+    assert.equal(await sqs.publishFifo('q.fifo', {}, {}, { name: 'g', id: 'd' }), undefined);
     await assert.rejects(sqs.publishFifo('q.fifo', {}, {}, { name: 'g', id: 'd' }, false), /boom/);
     assert.equal(events.error.length, 2);
   });

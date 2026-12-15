@@ -22,7 +22,7 @@ export type SubscribeOptions = Record<string, any> & {
     /** Messages fetched (and handled concurrently) per poll, 1-10. Default 10. */
     maxInProgress?: number;
 };
-/** SendMessageBatch output with Successful and Failed always arrays (as in aws-sdk v2). */
+/** SendMessageBatch output with Successful and Failed always arrays (as in aws-sdk v2) on success. */
 export type PublishBatchOutput = SendMessageBatchCommandOutput & {
     Successful: SendMessageBatchResultEntry[];
     Failed: BatchResultErrorEntry[];

@@ -48,7 +48,8 @@ or `{ service, data, err }`.
     only logged).
   `getQueueUrl(name)` stays synchronous: it returns the known or built URL.
 - **Errors on publish.** With `handle = true` (default) an error is emitted and
-  the promise resolves to `{}` (`{ Successful: [], Failed: [] }` for batches).
+  the promise resolves to `undefined`, as in 0.x and 1.0.x (check for
+  `MessageId` to know a send worked).
   With `handle = false` it is emitted and the promise rejects. Batch entries that
   SQS rejects are returned in `Failed` and also emitted as an error.
 - **Config.** Anything in the config is passed to the v3 `SQSClient` (`region`,
