@@ -133,6 +133,33 @@ describe('init', () => {
   });
 });
 
+describe('httpOptions.timeout', () => {
+  it('fails a request that takes longer', async () => {
+    sqsMock.restore();
+    const server = require('node:http').createServer((req, res) => {
+      setTimeout(() => res.end('{}'), 2000).unref();
+    });
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const { sqs, events } = setup({
+        endpoint: `http://127.0.0.1:${server.address().port}`,
+        accessKeyId: 'x',
+        secretAccessKey: 'y',
+        maxRetries: 0,
+        httpOptions: { timeout: 200 },
+      });
+      await sqs.init();
+      const started = Date.now();
+      await assert.rejects(sqs.publish('q', {}, {}, false), { name: 'TimeoutError' });
+      assert.ok(Date.now() - started < 1500);
+      assert.equal(events.error.length, 1);
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
+  });
+});
+
 describe('createQueue', () => {
   it('creates the queue with string attributes and remembers its URL', async () => {
     sqsMock.on(CreateQueueCommand).resolves({ QueueUrl: DEV_URL('jobs.fifo') });
@@ -237,6 +264,29 @@ describe('queue URL resolution', () => {
     await sqs.publish('q', {});
     assert.equal(sqsMock.commandCalls(SendMessageCommand)[0].args[0].input.QueueUrl, PROD_URL('q'));
     assert.equal(events.error[0].data.during, 'GetQueueUrl');
+  });
+
+  it('shares one GetQueueUrl between simultaneous calls', async () => {
+    sqsMock.on(GetQueueUrlCommand).resolves({ QueueUrl: DEV_URL('q') });
+    sqsMock.on(SendMessageCommand).resolves({ MessageId: '1' });
+    const { sqs } = setup();
+    await sqs.init();
+    await Promise.all(Array.from({ length: 50 }, () => sqs.publish('q', {})));
+    assert.equal(sqsMock.commandCalls(GetQueueUrlCommand).length, 1);
+    const urls = sqsMock.commandCalls(SendMessageCommand).map((c) => c.args[0].input.QueueUrl);
+    assert.equal(urls.length, 50);
+    assert.ok(urls.every((url) => url === DEV_URL('q')));
+  });
+
+  it('emits one error when simultaneous calls share a failed GetQueueUrl', async () => {
+    sqsMock.on(GetQueueUrlCommand).rejects(new Error('AccessDenied'));
+    sqsMock.on(SendMessageCommand).resolves({ MessageId: '1' });
+    const { sqs, events } = setup();
+    await sqs.init();
+    await Promise.all(Array.from({ length: 50 }, () => sqs.publish('q', {})));
+    assert.equal(sqsMock.commandCalls(GetQueueUrlCommand).length, 1);
+    assert.equal(events.error.length, 1);
+    assert.equal(sqsMock.commandCalls(SendMessageCommand).length, 50);
   });
 
   it('does not retry a failed GetQueueUrl on every call, and emits once', async () => {

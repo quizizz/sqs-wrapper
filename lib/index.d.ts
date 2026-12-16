@@ -44,6 +44,7 @@ export default class SQS {
     private queues;
     private accountIdGiven;
     private lookupFailedAt;
+    private lookups;
     constructor(name: string, emitter: EventEmitter, config?: SQSConfig);
     log(message: string, data?: Record<string, any>): void;
     success(message: string, data?: Record<string, any>): void;
@@ -78,13 +79,14 @@ export default class SQS {
      * pre-1.0 versions did with ListQueues. Falls back to getQueueUrl.
      */
     resolveQueueUrl(name: string): Promise<string>;
+    private lookupQueueUrl;
     private send;
     /**
      * Publish on SQS. The message body is `{ content, meta }`.
      * @param  {string}  name
      * @param  {Object}  content
      * @param  {Object}  meta={}
-     * @param  {Boolean} handle=true  [false: reject on error; true: emit it and resolve {}]
+     * @param  {Boolean} handle=true  [false: reject on error; true: emit it and resolve undefined]
      * @param  {Object}  [options={}]
      * @param  {Number}  [options.delay]  [in seconds]
      */

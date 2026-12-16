@@ -117,6 +117,7 @@ export default class SQS {
   private queues: Record<string, string>;
   private accountIdGiven: boolean;
   private lookupFailedAt: Record<string, number>;
+  private lookups: Record<string, Promise<string>>;
 
   constructor(name: string, emitter: EventEmitter, config: SQSConfig = {}) {
     this.name = name;
@@ -132,6 +133,7 @@ export default class SQS {
     this.client = null;
     this.queues = {};
     this.lookupFailedAt = {};
+    this.lookups = {};
   }
 
   log(message: string, data?: Record<string, any>) {
@@ -183,7 +185,11 @@ export default class SQS {
       out.requestHandler = new NodeHttpHandler({
         httpsAgent: http.agent || new Agent({ keepAlive: true }),
         ...(http.connectTimeout && { connectionTimeout: http.connectTimeout }),
-        ...(http.timeout && { requestTimeout: http.timeout }),
+        // without throwOnRequestTimeout the v3 handler only logs a warning
+        ...(http.timeout && {
+          requestTimeout: http.timeout,
+          throwOnRequestTimeout: true,
+        }),
       });
     }
     return out as SQSClientConfig;
@@ -326,6 +332,21 @@ export default class SQS {
     if (failedAt && Date.now() - failedAt < LOOKUP_RETRY_MS) {
       return this.getQueueUrl(name);
     }
+    // calls made while a lookup is running share it
+    if (!this.lookups[name]) {
+      this.lookups[name] = this.lookupQueueUrl(name, Boolean(failedAt)).finally(
+        () => {
+          delete this.lookups[name];
+        }
+      );
+    }
+    return this.lookups[name];
+  }
+
+  private async lookupQueueUrl(
+    name: string,
+    failedBefore: boolean
+  ): Promise<string> {
     try {
       const response = await this.client.send(
         new GetQueueUrlCommand({ QueueName: name })
@@ -336,9 +357,10 @@ export default class SQS {
         return response.QueueUrl;
       }
     } catch (err) {
+      this.lookupFailedAt[name] = Date.now();
       // Emit once per queue; later failures (retried at most once a minute)
       // are only logged, so a missing permission does not flood alerts.
-      if (failedAt) {
+      if (failedBefore) {
         this.log(`GetQueueUrl for ${name} failed again, using the built URL`, {
           queueName: name,
           error: err && err.message,
@@ -346,7 +368,6 @@ export default class SQS {
       } else {
         this.error(err, { queueName: name, during: "GetQueueUrl" });
       }
-      this.lookupFailedAt[name] = Date.now();
     }
     return this.getQueueUrl(name);
   }
@@ -376,7 +397,7 @@ export default class SQS {
    * @param  {string}  name
    * @param  {Object}  content
    * @param  {Object}  meta={}
-   * @param  {Boolean} handle=true  [false: reject on error; true: emit it and resolve {}]
+   * @param  {Boolean} handle=true  [false: reject on error; true: emit it and resolve undefined]
    * @param  {Object}  [options={}]
    * @param  {Number}  [options.delay]  [in seconds]
    */
